@@ -2,6 +2,7 @@ const test = require("node:test")
 const assert = require("node:assert/strict")
 const path = require("node:path")
 const settings = require("../lib/settings")
+const mascotConfig = require("../lib/mascot-config")
 
 test("defaults returns the canonical settings", () => {
   assert.deepEqual(settings.defaults(), {
@@ -19,6 +20,8 @@ test("defaults returns the canonical settings", () => {
     reducedMotion: false,
     paused: false,
     mascot: true,
+    mascotName: "",
+    mascotMoods: mascotConfig.defaultMoods(),
     zoom: 1,
     panX: 0.5,
     panY: 0.5,
@@ -86,6 +89,37 @@ test("background base directory has no default and only accepts absolute paths",
   assert.equal(settings.normalize({ backgroundDir: "./walls" }).backgroundDir, "")
   assert.equal(settings.normalize({ backgroundDir: "../pictures" }).backgroundDir, "")
   assert.equal(settings.normalize({ backgroundDir: "/opt/pictures/" }).backgroundDir, "/opt/pictures")
+})
+
+test("mascot name and moods keep current defaults and accept custom entries", () => {
+  const fresh = settings.defaults()
+  assert.equal(fresh.mascotName, "")
+  assert.deepEqual(fresh.mascotMoods, mascotConfig.defaultMoods())
+  const labels = fresh.mascotMoods.map((item) => item.label)
+  assert.ok(labels.includes("得意") && labels.includes("想吃鱼"))
+
+  fresh.mascotMoods[0].label = "changed"
+  assert.equal(settings.defaults().mascotMoods[0].label, "犯困", "defaults must return fresh mood objects")
+
+  const saved = settings.normalize({
+    mascotName: "  小鱼  ",
+    mascotMoods: [
+      { id: "proud", label: " 得意 ", quote: " 哼 " },
+      { label: "想吃鱼", quote: "今晚吃鱼" },
+      { label: "  ", quote: "  " },
+      "invalid",
+    ],
+  })
+  assert.equal(saved.mascotName, "小鱼")
+  assert.deepEqual(saved.mascotMoods, [
+    { id: "proud", label: "得意", quote: "哼" },
+    { id: "mood-1", label: "想吃鱼", quote: "今晚吃鱼" },
+  ])
+
+  const legacy = settings.normalize({ mascot: true })
+  assert.deepEqual(legacy.mascotMoods, mascotConfig.defaultMoods(), "old saved settings fall back to the current default states")
+  assert.deepEqual(settings.normalize({ mascotMoods: [] }).mascotMoods, mascotConfig.defaultMoods())
+  assert.equal(settings.normalize({ mascotName: 123 }).mascotName, "")
 })
 
 test("mergePatch keeps color preset and background image fully independent", () => {

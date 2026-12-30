@@ -64,9 +64,16 @@ def main():
             raise SystemExit("Removed controls are still present")
         if "anime-mascot" not in keyed:
             raise SystemExit("Mascot switch is missing")
+        for required in (
+            "anime-mascot-name", "anime-mascot-name-save", "anime-mascot-mood-add",
+            "anime-mascot-mood-reset", "anime-mascot-mood-0-label", "anime-mascot-mood-0-quote",
+            "anime-mascot-mood-0-save", "anime-mascot-mood-0-remove",
+        ):
+            if required not in keyed:
+                raise SystemExit(f"Mascot customization control is missing: {required}")
         if "anime-bg-dir-apply" not in keyed or "anime-bg-dir-refresh" not in keyed:
             raise SystemExit("Background directory controls are missing")
-        print(f"Rune: verified {len(NUMBERS)} increment buttons, mascot switch and directory controls; no popup selectors")
+        print(f"Rune: verified {len(NUMBERS)} increment buttons, mascot customization and directory controls; no popup selectors")
         print("Rune: offset is unchanged by a click at fit/1.00× and becomes adjustable after zooming")
 
         pointer = [

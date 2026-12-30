@@ -241,3 +241,142 @@ test("window wiring updates GPU and saved settings through real registered handl
     global.task = oldTask
   }
 })
+
+test("window wiring customizes mascot name and states and defaults to Composer.Agent", async () => {
+  const pages = []
+  const slots = []
+  const timers = new Set()
+  let agentName = "build"
+  let stored = settings.normalize({})
+  let changed, dispose
+  const store = {
+    Get: () => stored,
+    Set(value) { stored = value; if (changed) changed() },
+    Changed: { Connect(fn) { changed = fn } },
+  }
+  const services = {
+    Store: { Value: () => store },
+    App: { ReadDataBytesAsync: async () => null },
+    Images: { Load: (src) => src, State: () => ({ status: "loaded", width: 1200, height: 800 }) },
+    Shaders: {
+      Load: () => "shader",
+      Uniforms: () => "uniforms",
+      SetUniforms: () => true,
+      ReleaseUniforms() {},
+      Release() {},
+      SetWindowShader: () => ({ Withdraw() {} }),
+    },
+    Composer: { Agent: () => agentName },
+  }
+  const ctx = {
+    GetService: (name) => services[name],
+    AddCommand() {},
+    AddSettingsPage: (page) => pages.push(page),
+    AddSlot: (slot) => slots.push(slot),
+    Disposing: { Connect(fn) { dispose = fn } },
+    CreateSignal() {
+      let version = 0
+      return { Fire() { version += 1 }, Version: () => version }
+    },
+    CreateEditor(text) {
+      let value = text
+      let version = 0
+      return {
+        Text: () => value,
+        SetText: (next) => { value = next; version += 1 },
+        Version: () => version,
+      }
+    },
+  }
+  const node = (props, children) => ({ props, children })
+  const ui = Object.fromEntries(["col", "row", "frame", "image", "settingsList", "settingsRow", "button", "slider", "switch", "canvas", "field"].map((name) => [name, node]))
+  ui.text = (text, props) => node({ ...props, text })
+  const load = Module._load
+  const oldTask = global.task
+  Module._load = function (request, parent, isMain) {
+    if (request === "@opencode/plugin") return { defineWindow: (setup) => setup }
+    if (request === "@opencode/ui") return ui
+    return load.call(this, request, parent, isMain)
+  }
+  global.task = {
+    delay(_seconds, callback) { timers.add(callback); return callback },
+    cancel(callback) { timers.delete(callback) },
+  }
+  try {
+    const actions = require("../init")(ctx)
+    const view = { Memo: (_key, _version, render) => render() }
+    const footer = slots.find((slot) => slot.at === "sidebar.footer")
+    const footerJson = () => JSON.stringify(footer.render(view, {}))
+
+    const initial = actions.mascotSettings()
+    assert.equal(initial.defaultName, "build")
+    assert.equal(initial.nameEditor.Text(), "build", "name field starts with the default main agent name")
+    assert.equal(initial.moodEditors.length, 4)
+    assert.equal(initial.moodEditors[0].label.Text(), "犯困")
+    assert.match(footerJson(), /build · 犯困/)
+
+    footer.render(view, {}).props.onPress()
+    assert.match(footerJson(), /build · 星星眼/)
+
+    actions.applyMascotName(" 小鱼 ")
+    assert.equal(stored.mascotName, "小鱼")
+    assert.match(footerJson(), /小鱼 · 星星眼/)
+
+    actions.addMascotMood()
+    assert.equal(stored.mascotMoods.length, 5)
+    assert.equal(actions.mascotSettings().moodEditors.length, 5)
+    assert.equal(stored.mascotMoods[4].label, "新状态")
+    const added = actions.mascotSettings().moodEditors[4]
+    added.label.SetText("想吃烤鱼")
+    added.quote.SetText("今晚加餐！")
+    actions.saveMascotMood(4)
+    assert.deepEqual(
+      { label: stored.mascotMoods[4].label, quote: stored.mascotMoods[4].quote },
+      { label: "想吃烤鱼", quote: "今晚加餐！" },
+    )
+    assert.match(actions.mascotSettings().message, /想吃烤鱼/)
+    footer.render(view, {}).props.onPress()
+    footer.render(view, {}).props.onPress()
+    footer.render(view, {}).props.onPress()
+    assert.match(footerJson(), /小鱼 · 想吃烤鱼/)
+    assert.match(footerJson(), /今晚加餐！/)
+
+    actions.removeMascotMood(4)
+    assert.equal(stored.mascotMoods.length, 4)
+    assert.equal(actions.mascotSettings().moodEditors.length, 4)
+    actions.removeMascotMood(0)
+    actions.removeMascotMood(0)
+    actions.removeMascotMood(0)
+    assert.equal(stored.mascotMoods.length, 1)
+    actions.removeMascotMood(0)
+    assert.equal(stored.mascotMoods.length, 1, "at least one state is kept")
+    assert.match(actions.mascotSettings().message, /至少保留一个状态/)
+
+    actions.resetMascotMoods()
+    assert.deepEqual(stored.mascotMoods.map((item) => item.label), ["犯困", "星星眼", "得意", "想吃鱼"])
+    const reset = actions.mascotSettings()
+    assert.equal(reset.moodEditors.length, 4)
+    assert.equal(reset.moodEditors[0].label.Text(), "犯困", "reset updates editor texts")
+
+    store.Set(settings.mergePatch(stored, {
+      mascotName: "外部名",
+      mascotMoods: [{ id: "happy", label: "开心", quote: "好耶" }],
+    }))
+    const external = actions.mascotSettings()
+    assert.equal(external.nameEditor.Text(), "外部名")
+    assert.equal(external.moodEditors.length, 1)
+    assert.equal(external.moodEditors[0].label.Text(), "开心")
+    assert.equal(external.moodEditors[0].quote.Text(), "好耶")
+    assert.match(footerJson(), /外部名 · 开心/)
+
+    agentName = "changed"
+    actions.applyMascotName("")
+    assert.equal(stored.mascotName, "")
+    assert.equal(actions.mascotSettings().nameEditor.Text(), "")
+    assert.match(footerJson(), /changed · 开心/, "empty custom name follows the current default agent")
+  } finally {
+    if (dispose) dispose()
+    Module._load = load
+    global.task = oldTask
+  }
+})

@@ -192,6 +192,67 @@ test("mascot stays visible independently of background visibility and hides when
   })
 })
 
+test("mascot customization exposes name and editable state rows", () => {
+  renderWithMock(() => {
+    const page = require("../lib/settings-page")
+    const calls = []
+    const editor = (text) => ({ Text: () => text, SetText: (value) => { text = value } })
+    const actions = {
+      update() {},
+      mascotSettings: () => ({
+        nameEditor: editor("build"),
+        defaultName: "build",
+        moods: [{ id: "proud", label: "得意" }, { id: "hungry", label: "想吃鱼" }],
+        moodEditors: [
+          { id: "proud", label: editor("得意"), quote: editor("哼") },
+          { id: "hungry", label: editor("想吃鱼"), quote: editor("小鱼干") },
+        ],
+        message: "提示",
+        maxMoods: 24,
+      }),
+      applyMascotName: (text) => calls.push(["name", text]),
+      saveMascotMood: (index, patch) => calls.push(["save", index, patch]),
+      addMascotMood: () => calls.push(["add"]),
+      removeMascotMood: (index) => calls.push(["remove", index]),
+      resetMascotMoods: () => calls.push(["reset"]),
+    }
+    const tree = page.render(null, {}, settings.defaults(), actions)
+    const byKey = (key) => collectNodes(tree, (node) => node.props?.key === key)[0]
+    const nameField = byKey("anime-mascot-name")
+    assert.ok(nameField, "mascot name field exists")
+    nameField.props.onSubmit({ text: "小鱼" })
+    byKey("anime-mascot-name-save").props.onPress()
+    byKey("anime-mascot-mood-0-label").props.onSubmit({ text: "超得意" })
+    byKey("anime-mascot-mood-0-quote").props.onSubmit({ text: "今天超棒" })
+    byKey("anime-mascot-mood-0-save").props.onPress()
+    byKey("anime-mascot-mood-1-remove").props.onPress()
+    byKey("anime-mascot-mood-add").props.onPress()
+    byKey("anime-mascot-mood-reset").props.onPress()
+    assert.deepEqual(calls, [
+      ["name", "小鱼"],
+      ["name", undefined],
+      ["save", 0, { label: "超得意" }],
+      ["save", 0, { quote: "今天超棒" }],
+      ["save", 0, undefined],
+      ["remove", 1],
+      ["add"],
+      ["reset"],
+    ])
+    assert.match(JSON.stringify(tree), /当前 OpenCode 默认主智能体名：build/)
+    assert.match(JSON.stringify(tree), /提示/)
+
+    const single = page.render(null, {}, settings.defaults(), {
+      ...actions,
+      mascotSettings: () => ({
+        ...actions.mascotSettings(),
+        moodEditors: [{ id: "proud", label: editor("得意"), quote: editor("哼") }],
+      }),
+    })
+    const singleByKey = (key) => collectNodes(single, (node) => node.props?.key === key)[0]
+    assert.equal(singleByKey("anime-mascot-mood-0-remove").props.disabled, true, "last state cannot be removed")
+  })
+})
+
 test("slider commits only on committed events so live dragging is never interrupted by rerender", () => {
   renderWithMock(() => {
     const settingsPage = require("../lib/settings-page")

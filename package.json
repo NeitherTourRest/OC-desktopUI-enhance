@@ -1,6 +1,6 @@
 {
   "name": "opencode-anime-ui",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": false,
   "description": "Custom backgrounds, filters and particles for OpenCode Desktop",
   "main": "init.js",

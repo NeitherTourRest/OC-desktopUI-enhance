@@ -7,6 +7,7 @@ const background = require("./lib/background")
 const particles = require("./lib/particles")
 const effects = require("./lib/effects")
 const mascot = require("./lib/mascot")
+const mascotConfig = require("./lib/mascot-config")
 const storage = require("./lib/storage")
 const customImage = require("./lib/custom-image")
 const backgroundDirectory = require("./lib/background-directory")
@@ -25,6 +26,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const Toast = ctx.GetService("Toast")
   const Layout = ctx.GetService("Layout")
   const Process = ctx.GetService("Process")
+  const Composer = ctx.GetService("Composer")
 
   const storedSettings = Store.Value("settings", settings.defaults())
   const initial = storage.load(Store, App, settings.defaults())
@@ -54,6 +56,81 @@ module.exports = plugin.defineWindow((ctx) => {
   let directoryImages = []
   let directoryMessage = initial.backgroundDir ? "" : "未设置背景图基地址（必填）"
   let directoryRequest = 0
+
+  function defaultMascotName() {
+    if (Composer && typeof Composer.Agent === "function") {
+      try {
+        const resolved = mascotConfig.normalizeName(Composer.Agent())
+        if (resolved) return resolved
+      } catch {
+        // The composer may not be ready before a session opens.
+      }
+    }
+    return mascotConfig.FALLBACK_NAME
+  }
+
+  function mascotDisplayName(value) {
+    return mascot.displayName(value, defaultMascotName())
+  }
+
+  const nameEditor = typeof ctx.CreateEditor === "function" ? ctx.CreateEditor(initial.mascotName || defaultMascotName()) : undefined
+  let moodEditors = []
+  let mascotMessage = ""
+
+  function ensureMoodEditors(moodsValue, overwrite) {
+    const list = Array.isArray(moodsValue) && moodsValue.length ? moodsValue : mascotConfig.defaultMoods()
+    const next = []
+    for (let i = 0; i < list.length; i += 1) {
+      const mood = list[i]
+      let existing
+      for (let j = 0; j < moodEditors.length; j += 1) {
+        if (moodEditors[j].id === mood.id) {
+          existing = moodEditors[j]
+          break
+        }
+      }
+      if (existing) {
+        if (overwrite) {
+          if (existing.label.Text() !== mood.label) existing.label.SetText(mood.label)
+          if (existing.quote.Text() !== mood.quote) existing.quote.SetText(mood.quote)
+        }
+        next.push(existing)
+      } else if (typeof ctx.CreateEditor === "function") {
+        next.push({
+          id: mood.id,
+          label: ctx.CreateEditor(mood.label),
+          quote: ctx.CreateEditor(mood.quote),
+        })
+      }
+    }
+    moodEditors = next
+  }
+
+  function moodEditorById(id) {
+    for (let i = 0; i < moodEditors.length; i += 1) {
+      if (moodEditors[i].id === id) return moodEditors[i]
+    }
+    return undefined
+  }
+
+  function editorVersion() {
+    const list = []
+    if (directoryEditor) list.push(directoryEditor)
+    if (nameEditor) list.push(nameEditor)
+    for (let i = 0; i < moodEditors.length; i += 1) {
+      list.push(moodEditors[i].label)
+      list.push(moodEditors[i].quote)
+    }
+    let out = ""
+    for (let i = 0; i < list.length; i += 1) {
+      const editor = list[i]
+      const version = editor && typeof editor.Version === "function" ? editor.Version() : 0
+      out += `${version},`
+    }
+    return out
+  }
+
+  ensureMoodEditors(initial.mascotMoods, false)
 
   function scheduleTask(seconds, callback) {
     if (typeof task !== "undefined" && task.delay) return task.delay(seconds, callback)
@@ -146,7 +223,7 @@ module.exports = plugin.defineWindow((ctx) => {
   }
 
   function cycleMood() {
-    moodIndex = mascot.next(moodIndex)
+    moodIndex = mascot.next(moodIndex, mascot.listFor(current()).length)
     effects.burst(particleState, { x: particleState.width * 0.22, y: particleState.height * 0.78 }, { life: 0.9 })
     frame.Fire()
     startTimer()
@@ -315,6 +392,85 @@ module.exports = plugin.defineWindow((ctx) => {
     return custom.pasteImage()
   }
 
+  function commitMascot(patch, message) {
+    state.commit(patch)
+    mascotMessage = message || ""
+    changed.Fire()
+    return current()
+  }
+
+  function applyMascotName(text) {
+    const raw = text === undefined && nameEditor ? nameEditor.Text() : text
+    const name = mascotConfig.normalizeName(raw === undefined || raw === null ? "" : String(raw))
+    if (nameEditor && nameEditor.Text() !== name) nameEditor.SetText(name)
+    return commitMascot({ mascotName: name }, name ? `已保存名字：${name}` : `已恢复默认名字：${defaultMascotName()}`)
+  }
+
+  function saveMascotMood(index, patch) {
+    const moods = mascot.listFor(current())
+    const pos = Number(index)
+    if (!Number.isInteger(pos) || pos < 0 || pos >= moods.length) return current()
+    const editors = moodEditors[pos]
+    const rawLabel = patch && patch.label !== undefined ? patch.label : (editors && editors.label ? editors.label.Text() : moods[pos].label)
+    const rawQuote = patch && patch.quote !== undefined ? patch.quote : (editors && editors.quote ? editors.quote.Text() : moods[pos].quote)
+    const label = mascotConfig.normalizeLabel(rawLabel) || "状态"
+    const quote = mascotConfig.normalizeQuote(rawQuote)
+    const id = moods[pos].id
+    const next = moods.slice()
+    next[pos] = { id, label, quote }
+    state.commit({ mascotMoods: next })
+    ensureMoodEditors(current().mascotMoods, false)
+    const saved = moodEditorById(id)
+    if (saved) {
+      if (saved.label.Text() !== label) saved.label.SetText(label)
+      if (saved.quote.Text() !== quote) saved.quote.SetText(quote)
+    }
+    mascotMessage = `已保存状态：${label}`
+    changed.Fire()
+    return current()
+  }
+
+  function addMascotMood() {
+    const moods = mascot.listFor(current())
+    if (moods.length >= mascotConfig.MAX_MOODS) {
+      mascotMessage = `最多支持 ${mascotConfig.MAX_MOODS} 个状态`
+      changed.Fire()
+      return current()
+    }
+    const created = mascotConfig.createMood(moods)
+    state.commit({ mascotMoods: moods.concat([created]) })
+    ensureMoodEditors(current().mascotMoods, false)
+    mascotMessage = `已添加状态“${created.label}”，修改文字后点击保存`
+    changed.Fire()
+    return current()
+  }
+
+  function removeMascotMood(index) {
+    const moods = mascot.listFor(current())
+    if (moods.length <= 1) {
+      mascotMessage = "至少保留一个状态"
+      changed.Fire()
+      return current()
+    }
+    const pos = Number(index)
+    if (!Number.isInteger(pos) || pos < 0 || pos >= moods.length) return current()
+    const removed = moods[pos]
+    state.commit({ mascotMoods: moods.slice(0, pos).concat(moods.slice(pos + 1)) })
+    ensureMoodEditors(current().mascotMoods, false)
+    mascotMessage = `已删除状态：${removed.label}`
+    changed.Fire()
+    return current()
+  }
+
+  function resetMascotMoods() {
+    moodIndex = 0
+    state.commit({ mascotMoods: mascotConfig.defaultMoods() })
+    ensureMoodEditors(current().mascotMoods, true)
+    mascotMessage = "已恢复默认状态"
+    changed.Fire()
+    return current()
+  }
+
   if (Images && typeof Images.Load === "function") {
     try {
       mascotHandle = Images.Load("assets/mascot.jpg", { maxSize: 128 })
@@ -328,9 +484,20 @@ module.exports = plugin.defineWindow((ctx) => {
   custom.restoreSaved()
 
   storedSettings.Changed.Connect(() => {
+    const before = current()
     const next = storedSettings.Get()
-    if (next && next.background !== current().background) custom.cancelPending()
+    if (next && next.background !== before.background) custom.cancelPending()
     state.receive(next)
+    const after = current()
+    if (JSON.stringify(after.mascotMoods) !== JSON.stringify(before.mascotMoods)) {
+      ensureMoodEditors(after.mascotMoods, true)
+      changed.Fire()
+    }
+    if (after.mascotName !== before.mascotName) {
+      const shown = after.mascotName || defaultMascotName()
+      if (nameEditor && nameEditor.Text() !== shown) nameEditor.SetText(shown)
+      changed.Fire()
+    }
   })
 
   if (App && App.VisibilityChanged && typeof App.VisibilityChanged.Connect === "function") {
@@ -368,6 +535,19 @@ module.exports = plugin.defineWindow((ctx) => {
     refreshBackgroundDirectory: () => refreshBackgroundDirectory(),
     chooseBackgroundDir: chooseBackgroundDirectory,
     openBackgroundImage,
+    mascotSettings: () => ({
+      nameEditor,
+      defaultName: defaultMascotName(),
+      moods: current().mascotMoods.map((item) => ({ ...item })),
+      moodEditors: moodEditors.map((item) => ({ id: item.id, label: item.label, quote: item.quote })),
+      message: mascotMessage,
+      maxMoods: mascotConfig.MAX_MOODS,
+    }),
+    applyMascotName,
+    saveMascotMood,
+    addMascotMood,
+    removeMascotMood,
+    resetMascotMoods,
     openSettings,
     current,
   }
@@ -381,8 +561,7 @@ module.exports = plugin.defineWindow((ctx) => {
     description: "独立设置背景、滤镜与动画",
     icon: "sparkle",
     render(view, props) {
-      const editorVersion = directoryEditor && typeof directoryEditor.Version === "function" ? directoryEditor.Version() : 0
-      return view.Memo("anime-ui-settings", `${changed.Version()}:${editorVersion}`, () =>
+      return view.Memo("anime-ui-settings", `${changed.Version()}:${editorVersion()}`, () =>
         settingsPage.render(view, props, current(), actions),
       )
     },
@@ -424,11 +603,14 @@ module.exports = plugin.defineWindow((ctx) => {
     at: "sidebar.footer",
     order: 20,
     render(view, props) {
-      return view.Memo("anime-ui-mascot", `${changed.Version()}:${moodIndex}`, () =>
+      return view.Memo("anime-ui-mascot", `${changed.Version()}:${moodIndex}:${mascotDisplayName(current())}`, () =>
         mascot.render(view, props, current(), {
           moodIndex,
           handle: mascotHandle,
           image: "assets/mascot.jpg",
+          moods: mascot.listFor(current()),
+          name: mascotDisplayName(current()),
+          defaultName: defaultMascotName(),
           onPress: cycleMood,
         }),
       )

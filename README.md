@@ -7,7 +7,7 @@ An OpenCode Desktop 2.6 GUI plugin for custom window backgrounds, filters and pa
 - **Background**: show/hide, built-in images, a required absolute base directory for custom images, native image picker that opens in that directory, drag-and-drop, clipboard image, fill modes, zoom and pan alignment. Adjust values with sliders or `−` / `+` buttons. Axes without cropping room are disabled until zoomed.
 - **Filters**: dim, brightness, blur, glow, one-click presets, and optional analysis of a file-imported background. Changing the background never changes filters.
 - **Animation**: particle kind, density, speed and an independent light streak overlay. Hiding animation keeps your settings; particles and background stay independent.
-- **Mascot**: the bottom-left `oioi` cat-girl card can be shown or hidden in settings; click it to cycle moods. It is independent of background visibility.
+- **Mascot**: the bottom-left cat-girl card can be shown or hidden; customize its name (defaults to the current OpenCode default main agent name) and add, edit, remove or reset moods with their own texts. Click it to cycle states. It is independent of background visibility.
 
 Open `/anime-settings` in OpenCode Desktop to configure the plugin. The plugin keeps the `anime-ui` store ID and is compatible with settings saved by earlier versions.
 
@@ -18,6 +18,12 @@ In **Background**, fill `背景图基地址（必填）` with an absolute direct
 Once the base directory is valid, clicking **自定义图片** (when no custom background is loaded yet) or **选择自定义图片…** opens the native file picker directly in that directory to choose a custom background. If no base directory is set, or it is not an existing folder, every attempt to set a custom image — picking, dropping, or pasting — shows a prompt asking you to fill in a valid base directory first.
 
 Because the base directory can be anywhere on disk, this feature uses the host `process` capability to run small helper commands (PowerShell on Windows; shell/osascript on macOS and Linux, best effort). The helper only validates/lists the configured folder and copies the chosen image into the plugin's temporary directory; the image is then decoded and saved to plugin storage like any imported background. Only image files up to 12 MiB are accepted.
+
+## Mascot customization
+
+In **Mascot**, the name field starts with the current OpenCode default main agent name (read from the active composer's agent via `Composer.Agent()`, falling back to `oioi`). Edit it and click **保存名字** (or press Enter) to save a custom name; clear the field and save to follow the default agent name again.
+
+Below it, each state row has a state name, its text, **保存** and **删除** buttons. **添加状态** appends a new state and **恢复默认状态** restores the built-in states (犯困, 星星眼, 得意, 想吃鱼 and their quotes). Up to 24 states are kept; at least one state remains. Clicking the mascot cycles through the configured states in order, and all changes are saved in the plugin settings.
 
 ## Install
 
@@ -43,7 +49,8 @@ Restart OpenCode Desktop and confirm the plugin once in the **Enable plugin "Ani
 | Filter sliders and presets | Change only filter values. Analyze current file image is enabled only for a file-imported background. |
 | Show animation / light streak | The first hides the whole animation overlay; the second toggles only the light streaks. |
 | Particle kind / density / speed | Control shape, visible count and motion independently. Zero density hides particles; zero speed freezes them. |
-| Show mascot | Shows or hides the bottom-left `oioi` card. Clicking it switches mood and emits a particle burst. |
+| Show mascot | Shows or hides the bottom-left mascot card. Clicking it switches to the next configured state and emits a particle burst. |
+| Mascot name / states | Name defaults to the current OpenCode default main agent name; states and their texts can be added, edited, removed or reset. |
 
 Custom files are limited to 12 MiB. Automatic pixel analysis supports JPG/PNG files up to 3 MiB and 2 megapixels; other files can be displayed and filtered manually. Clipboard images are kept for the current session only. The background base directory has no default and is required before setting a custom image.
 
