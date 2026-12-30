@@ -1,5 +1,6 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
+const path = require("node:path")
 const background = require("../lib/background")
 const settings = require("../lib/settings")
 const customImage = require("../lib/custom-image")
@@ -150,6 +151,8 @@ function makeEnv(overrides = {}) {
       layer.apply(storedSettings)
       return storedSettings
     },
+    readAbsoluteBytes: overrides.readAbsoluteBytes,
+    pickFileAt: overrides.pickFileAt,
     waitSeconds: async (s) => {
       clockMs += s * 1000
       pollCount += 1
@@ -600,4 +603,57 @@ test("pickImage uses native picker with image extensions and loads chosen file",
   assert.ok(Array.isArray(receivedOpts.extensions) && receivedOpts.extensions.includes("png"))
   assert.equal(receivedOpts.multiple, false)
   assert.equal(env.settings().background, "custom")
+})
+
+test("pickImageAt opens the configured base directory and loads absolute images through the host bridge", async () => {
+  const seen = []
+  let workspaceReads = 0
+  const bytes = new Uint8Array([137, 80, 78, 71])
+  const baseDir = path.resolve("pictures", "walls")
+  const chosen = path.join(baseDir, "bg.png")
+  const env = makeEnv({
+    Workspace: {
+      ReadBytesAsync: async () => { workspaceReads += 1; return null },
+    },
+    pickFileAt: async (dir) => {
+      seen.push(["pick", dir])
+      return { ok: true, code: "picked", path: chosen }
+    },
+    readAbsoluteBytes: async (file) => {
+      seen.push(["read", file])
+      return bytes
+    },
+    onPoll: (host) => host.markLoaded(101),
+  })
+  const res = await env.controller.pickImageAt(baseDir)
+  assert.equal(res.ok, true)
+  assert.deepEqual(seen, [["pick", baseDir], ["read", chosen]])
+  assert.equal(workspaceReads, 0, "absolute picks must not depend on the active workspace")
+  assert.equal(env.settings().background, "custom")
+  assert.equal(env.dataFiles.get("custom-background.bin").length, 4)
+
+  const missing = await makeEnv({
+    pickFileAt: async () => ({ ok: false, code: "missing", message: "no such directory" }),
+  }).controller.pickImageAt(path.resolve("gone"))
+  assert.equal(missing.ok, false)
+  assert.equal(missing.reason, "missing")
+})
+
+test("loadPath treats absolute paths as base-directory files instead of workspace files", async () => {
+  let workspaceReads = 0
+  let absoluteReads = 0
+  const env = makeEnv({
+    Workspace: {
+      ReadBytesAsync: async () => { workspaceReads += 1; return null },
+    },
+    readAbsoluteBytes: async () => {
+      absoluteReads += 1
+      return { tooLarge: true }
+    },
+  })
+  const res = await env.controller.loadPath(path.resolve("pictures", "huge.png"))
+  assert.equal(res.ok, false)
+  assert.equal(res.reason, "size")
+  assert.equal(workspaceReads, 0)
+  assert.equal(absoluteReads, 1)
 })

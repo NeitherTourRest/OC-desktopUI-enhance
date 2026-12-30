@@ -24,6 +24,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const Workspace = ctx.GetService("Workspace")
   const Toast = ctx.GetService("Toast")
   const Layout = ctx.GetService("Layout")
+  const Process = ctx.GetService("Process")
 
   const storedSettings = Store.Value("settings", settings.defaults())
   const initial = storage.load(Store, App, settings.defaults())
@@ -49,9 +50,9 @@ module.exports = plugin.defineWindow((ctx) => {
   })
   const current = state.current
   const directoryEditor = typeof ctx.CreateEditor === "function" ? ctx.CreateEditor(initial.backgroundDir || "") : undefined
-  const directory = backgroundDirectory.create({ Workspace })
+  const directory = backgroundDirectory.create({ Process, App })
   let directoryImages = []
-  let directoryMessage = ""
+  let directoryMessage = initial.backgroundDir ? "" : "未设置背景图基地址（必填）"
   let directoryRequest = 0
 
   function scheduleTask(seconds, callback) {
@@ -122,7 +123,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
   function update(patch) {
     if (patch && patch.background === "custom" && !custom.currentImage()) {
-      custom.pickImage()
+      pickImage()
       return current()
     }
     return apply(patch)
@@ -162,6 +163,8 @@ module.exports = plugin.defineWindow((ctx) => {
     background: layer,
     getSettings: current,
     applySettings: (next) => state.commit(next),
+    readAbsoluteBytes: directory.readImageBytes,
+    pickFileAt: directory.pick,
     onImageChanged() {
       layer.apply(current())
       changed.Fire()
@@ -169,56 +172,147 @@ module.exports = plugin.defineWindow((ctx) => {
     waitSeconds: (s) => (typeof task !== "undefined" && task.wait ? task.wait(s) : new Promise((r) => setTimeout(r, s * 1000))),
   })
 
-  async function refreshBackgroundDirectory(dirValue, silent) {
-    if (!Workspace || typeof Workspace.ListDirAsync !== "function") return
-    const target = dirValue === undefined ? current().backgroundDir : dirValue
-    const request = ++directoryRequest
-    if (!silent) {
-      directoryMessage = "正在读取背景图目录…"
-      changed.Fire()
-    }
-    const result = await directory.list(target)
-    if (request !== directoryRequest) return
-    directoryImages = result.images
-    const label = backgroundDirectory.normalizeDirectory(target) || "项目根目录"
-    directoryMessage = result.ok
-      ? (result.images.length ? `${label} · ${result.images.length} 张图片` : `${label} · 没有图片，把图片放进这个目录后点刷新`)
-      : result.message
+  function promptBaseDirectory(title, description, message) {
+    directoryMessage = message
+    if (Toast && typeof Toast.Show === "function") Toast.Show({ title, description, duration: 5 })
+    if (Layout && typeof Layout.OpenSettings === "function") Layout.OpenSettings("anime-ui")
     changed.Fire()
   }
 
-  function applyBackgroundDirectory(text) {
+  async function ensureBaseDirectory() {
+    const raw = current().backgroundDir
+    if (!raw) {
+      promptBaseDirectory(
+        "Anime UI 需要先填写背景图基地址",
+        "打开 Anime UI 设置，在“背景”里填写绝对目录路径；设置有效后点击自定义图片会直接打开这个目录",
+        "必须填写背景图基地址后才能设置自定义图片",
+      )
+      return null
+    }
+    const result = await directory.check(raw)
+    if (!result.ok) {
+      const detail = result.code === "relative"
+        ? "背景图基地址必须是绝对目录路径"
+        : result.code === "missing"
+          ? "背景图基地址不存在或不是文件夹"
+          : `无法使用背景图基地址：${result.message || "目录无效"}`
+      promptBaseDirectory(
+        "Anime UI 背景图基地址无效",
+        "请在 Anime UI 设置里检查“背景图基地址”，填写一个存在且可访问的绝对目录",
+        detail,
+      )
+      return null
+    }
+    directoryImages = result.images
+    changed.Fire()
+    return { dir: raw, images: result.images }
+  }
+
+  async function refreshBackgroundDirectory(dirValue, silent) {
+    const target = dirValue === undefined ? current().backgroundDir : dirValue
+    const label = backgroundDirectory.normalizeDirectory(target)
+    const request = ++directoryRequest
+    if (!label) {
+      directoryImages = []
+      directoryMessage = "未设置背景图基地址（必填），请填写绝对目录路径"
+      changed.Fire()
+      return
+    }
+    if (!backgroundDirectory.isAbsoluteDirectory(label)) {
+      directoryImages = []
+      directoryMessage = "背景图基地址必须是绝对目录路径（不能是相对路径）"
+      changed.Fire()
+      return
+    }
+    if (!silent) {
+      directoryMessage = "正在检查背景图基地址…"
+      changed.Fire()
+    }
+    const result = await directory.check(label)
+    if (request !== directoryRequest) return
+    directoryImages = result.ok ? result.images : []
+    if (result.ok) {
+      const suffix = result.images.length
+        ? `${result.images.length} 张图片${result.images.length >= backgroundDirectory.MAX_LISTED_IMAGES ? "（最多列出前 200 张）" : ""}`
+        : "目录有效，暂无图片"
+      directoryMessage = `${label} · ${suffix}`
+    } else if (result.code === "missing") {
+      directoryMessage = `${label} · 目录不存在或不是文件夹`
+    } else if (result.code === "unsupported") {
+      directoryMessage = `${label} · 当前系统不支持访问本地目录`
+    } else {
+      directoryMessage = `${label} · ${result.message || "无法读取目录"}`
+    }
+    changed.Fire()
+  }
+
+  async function applyBackgroundDirectory(text) {
     const raw = text === undefined && directoryEditor ? directoryEditor.Text() : text
     const nextDir = backgroundDirectory.normalizeDirectory(raw)
-    if (!backgroundDirectory.isValidDirectory(nextDir)) {
-      directoryMessage = "背景图目录必须是当前项目内的相对路径"
+    if (!nextDir) {
+      if (directoryEditor && directoryEditor.Text() !== "") directoryEditor.SetText("")
+      directoryImages = []
+      directoryMessage = "必须填写背景图基地址（绝对目录路径）"
+      const next = state.commit({ backgroundDir: "" })
+      changed.Fire()
+      return next
+    }
+    if (!backgroundDirectory.isAbsoluteDirectory(nextDir)) {
+      directoryMessage = "背景图基地址必须是绝对目录路径（不能是相对路径）"
       changed.Fire()
       return current()
     }
     if (directoryEditor && directoryEditor.Text() !== nextDir) directoryEditor.SetText(nextDir)
     const next = state.commit({ backgroundDir: nextDir })
-    refreshBackgroundDirectory(nextDir)
+    await refreshBackgroundDirectory(nextDir)
     return next
+  }
+
+  async function chooseBackgroundDirectory() {
+    if (!Workspace || typeof Workspace.PickDirectoryAsync !== "function") {
+      directoryMessage = "当前窗口不支持选择文件夹，请手动填写绝对目录路径"
+      changed.Fire()
+      return current()
+    }
+    let chosen
+    try {
+      chosen = await Workspace.PickDirectoryAsync({ title: "选择背景图基地址" })
+    } catch {
+      directoryMessage = "选择文件夹失败，请手动填写绝对目录路径"
+      changed.Fire()
+      return current()
+    }
+    if (typeof chosen !== "string" || !chosen.trim()) return current()
+    const dir = backgroundDirectory.normalizeDirectory(chosen)
+    if (directoryEditor) directoryEditor.SetText(dir)
+    return applyBackgroundDirectory(dir)
   }
 
   async function openBackgroundImage(path) {
     const result = await custom.loadPath(path)
     if (result && result.ok) {
-      directoryMessage = `已应用：${String(path).split("/").pop()}`
+      directoryMessage = `已应用：${String(path).split(/[\\/]/).pop()}`
       changed.Fire()
     }
     return result
   }
 
-  if (Workspace && Workspace.FileChanged && typeof Workspace.FileChanged.Connect === "function") {
-    Workspace.FileChanged.Connect((path) => {
-      const target = backgroundDirectory.normalizeDirectory(current().backgroundDir)
-      const file = String(path || "").replace(/\\/g, "/").replace(/^\.\//, "")
-      const inside = target ? file === target || file.startsWith(`${target}/`) : !file.includes("/")
-      if (!inside || !backgroundDirectory.isImageName(file)) return
-      // Images added or removed in the configured directory refresh the list quietly.
-      refreshBackgroundDirectory(target, true)
-    })
+  async function pickImage() {
+    const base = await ensureBaseDirectory()
+    if (!base) return { ok: false, reason: "base-dir" }
+    return custom.pickImageAt(base.dir)
+  }
+
+  async function dropImage(event) {
+    const base = await ensureBaseDirectory()
+    if (!base) return { ok: false, reason: "base-dir" }
+    return custom.dropImage(event)
+  }
+
+  async function pasteImage() {
+    const base = await ensureBaseDirectory()
+    if (!base) return { ok: false, reason: "base-dir" }
+    return custom.pasteImage()
   }
 
   if (Images && typeof Images.Load === "function") {
@@ -260,24 +354,26 @@ module.exports = plugin.defineWindow((ctx) => {
       const crop = framing.cropWindow(value, geometry.image.width, geometry.image.height, geometry.width, geometry.height)
       return { x: crop.fracW < 0.9999, y: crop.fracH < 0.9999 }
     },
-    dropImage: custom.dropImage,
-    pasteImage: custom.pasteImage,
-    pickImage: custom.pickImage,
+    dropImage,
+    pasteImage,
+    pickImage,
     customHandle: custom.currentImage,
     backgroundDirectory: () => ({
       editor: directoryEditor,
       images: directoryImages.map((item) => ({ ...item })),
       message: directoryMessage,
+      canChoose: !!(Workspace && typeof Workspace.PickDirectoryAsync === "function"),
     }),
     applyBackgroundDir: applyBackgroundDirectory,
     refreshBackgroundDirectory: () => refreshBackgroundDirectory(),
+    chooseBackgroundDir: chooseBackgroundDirectory,
     openBackgroundImage,
     openSettings,
     current,
   }
 
   commands.register(ctx, actions)
-  refreshBackgroundDirectory(initial.backgroundDir)
+  if (initial.backgroundDir) refreshBackgroundDirectory(initial.backgroundDir, true)
 
   ctx.AddSettingsPage({
     id: "anime-ui",

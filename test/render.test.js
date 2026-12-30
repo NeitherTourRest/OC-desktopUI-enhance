@@ -84,7 +84,7 @@ test("custom background card offers separate file and clipboard actions and a dr
       assert.ok(btn, `button matching ${needle} exists`)
       btn.props.onPress()
     }
-    clickByText("导入")
+    clickByText("选择自定义图片")
     clickByText("粘贴")
     assert.deepEqual(called, ["pick", "paste"])
 
@@ -210,24 +210,27 @@ test("slider commits only on committed events so live dragging is never interrup
   })
 })
 
-test("background directory can be edited, refreshed and image entries selected", () => {
+test("background base directory can be edited, chosen, refreshed and image entries selected", () => {
   renderWithMock(() => {
     const page = require("../lib/settings-page")
     const calls = []
     const tree = page.render(null, {}, settings.defaults(), {
       update() {},
       backgroundDirectory: () => ({
-        editor: { Text: () => "backgrounds" },
-        message: "backgrounds · 2 张图片",
-        images: [{ name: "a.png", path: "backgrounds/a.png" }, { name: "b.jpg", path: "backgrounds/b.jpg" }],
+        editor: { Text: () => "D:\\Pictures\\walls" },
+        message: "D:\\Pictures\\walls · 2 张图片",
+        images: [{ name: "a.png", path: "D:\\Pictures\\walls\\a.png" }, { name: "b.jpg", path: "D:\\Pictures\\walls\\b.jpg" }],
+        canChoose: true,
       }),
       applyBackgroundDir: (text) => calls.push(["apply", text]),
+      chooseBackgroundDir: () => calls.push(["choose"]),
       refreshBackgroundDirectory: () => calls.push(["refresh"]),
       openBackgroundImage: (path) => calls.push(["open", path]),
     })
     const field = collectNodes(tree, (n) => n.props?.key === "anime-bg-dir-input")[0]
     assert.ok(field, "directory field exists")
-    field.props.onSubmit({ text: "walls" })
+    assert.match(field.props.placeholder, /绝对|Pictures/i)
+    field.props.onSubmit({ text: "D:\\Pictures\\walls" })
     const buttons = collectNodes(tree, (n) => typeof n.props?.onPress === "function" && typeof n.props?.key === "string")
     const click = (key) => {
       const node = buttons.find((item) => item.props.key === key)
@@ -235,9 +238,10 @@ test("background directory can be edited, refreshed and image entries selected",
       node.props.onPress()
     }
     click("anime-bg-dir-apply")
+    click("anime-bg-dir-choose")
     click("anime-bg-dir-refresh")
     click("anime-bg-dir-image-1")
-    assert.deepEqual(calls, [["apply", "walls"], ["apply", undefined], ["refresh"], ["open", "backgrounds/b.jpg"]])
+    assert.deepEqual(calls, [["apply", "D:\\Pictures\\walls"], ["apply", undefined], ["choose"], ["refresh"], ["open", "D:\\Pictures\\walls\\b.jpg"]])
   })
 })
 

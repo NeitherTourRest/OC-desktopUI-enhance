@@ -1,5 +1,6 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
+const path = require("node:path")
 const settings = require("../lib/settings")
 
 test("defaults returns the canonical settings", () => {
@@ -24,7 +25,7 @@ test("defaults returns the canonical settings", () => {
     fitMode: "cover",
     particleKind: "auto",
     autoFilter: true,
-    backgroundDir: "backgrounds",
+    backgroundDir: "",
   })
 })
 
@@ -72,14 +73,19 @@ test("normalize coerces boolean settings", () => {
   assert.equal(value.mascot, false)
 })
 
-test("background directory is normalized and does not change background, filters or animation", () => {
+test("background base directory has no default and only accepts absolute paths", () => {
   const base = settings.normalize({ background: "custom", dim: 0.4, density: 0.2 })
-  const next = settings.mergePatch(base, { backgroundDir: "./walls\\tall" })
-  assert.equal(next.backgroundDir, "walls/tall")
+  const dir = path.resolve("fixtures", "walls")
+  const next = settings.mergePatch(base, { backgroundDir: ` "${dir}\\" ` })
+  assert.equal(next.backgroundDir, dir)
   assert.equal(next.background, "custom")
   assert.equal(next.dim, 0.4)
   assert.equal(next.density, 0.2)
-  assert.equal(settings.normalize({}).backgroundDir, "backgrounds")
+  assert.equal(settings.normalize({}).backgroundDir, "")
+  assert.equal(settings.normalize({ backgroundDir: "backgrounds" }).backgroundDir, "", "legacy relative values are cleared, not used as defaults")
+  assert.equal(settings.normalize({ backgroundDir: "./walls" }).backgroundDir, "")
+  assert.equal(settings.normalize({ backgroundDir: "../pictures" }).backgroundDir, "")
+  assert.equal(settings.normalize({ backgroundDir: "/opt/pictures/" }).backgroundDir, "/opt/pictures")
 })
 
 test("mergePatch keeps color preset and background image fully independent", () => {

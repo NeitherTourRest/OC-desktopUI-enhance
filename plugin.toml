@@ -1,11 +1,11 @@
 id = "anime-ui"
 name = "Anime UI"
-version = "0.2.0"
+version = "0.3.0"
 contract = "1.22"
 description = "Custom backgrounds, filters and particles for OpenCode Desktop"
 entry = "init.js"
 license = "MIT"
-capabilities = ["shaders", "clipboard-read"]
+capabilities = ["shaders", "clipboard-read", "process"]
 
 [[stores]]
 name = "settings"

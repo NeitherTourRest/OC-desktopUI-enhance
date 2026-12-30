@@ -1,7 +1,140 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
 const Module = require("node:module")
+const path = require("node:path")
 const settings = require("../lib/settings")
+
+test("window wiring requires a valid base directory before picking a custom image", async () => {
+  const pages = []
+  const toasts = []
+  const opened = []
+  const processCalls = []
+  const dataFiles = new Map()
+  const bindings = []
+  const pickedDir = path.resolve("picked")
+  const pickedFile = path.join(pickedDir, "wall.png")
+  const tempDir = path.resolve("plugin-temp")
+  let stored = settings.normalize({ background: "neon-rain", density: 0 })
+  let changed
+  let dispose
+  const store = {
+    Get: () => stored,
+    Set(value) { stored = value; if (changed) changed() },
+    Changed: { Connect(fn) { changed = fn } },
+  }
+  const decoded = (spec) => Buffer.from(spec.args[spec.args.length - 1], "base64").toString("utf16le")
+  const services = {
+    Store: { Value: () => store },
+    App: {
+      Platform: "windows",
+      TempDir: () => tempDir,
+      ReadDataBytesAsync: async (name, options) => {
+        if (options && options.temp) return name.startsWith("pick-") ? new Uint8Array([137, 80, 78, 71]) : null
+        return dataFiles.get(name) || null
+      },
+      WriteDataFileAsync: async (name, bytes) => { dataFiles.set(name, new Uint8Array(bytes)); return { ok: true } },
+      DeleteDataFileAsync: async (name, options) => (options && options.temp ? true : dataFiles.delete(name)),
+    },
+    Images: {
+      Load: (src) => src,
+      FromEncoded: () => 101,
+      State: () => ({ status: "loaded", width: 1200, height: 800 }),
+      Release() {},
+    },
+    Shaders: {
+      Load: () => "shader",
+      Uniforms: () => "uniforms",
+      SetUniforms: () => true,
+      ReleaseUniforms() {},
+      Release() {},
+      SetWindowShader: (_, spec) => { bindings.push(spec); return { Withdraw() {} } },
+    },
+    Workspace: {
+      PickDirectoryAsync: async () => pickedDir,
+    },
+    Process: {
+      RunAsync: async (spec) => {
+        processCalls.push(spec)
+        const script = decoded(spec)
+        if (script.includes("OpenFileDialog")) {
+          return { ok: true, stdout: JSON.stringify({ ok: true, code: "picked", path: pickedFile }) }
+        }
+        if (script.includes("Copy-Item")) {
+          return { ok: true, stdout: '{"ok":true,"code":"ok","message":""}' }
+        }
+        return {
+          ok: true,
+          stdout: JSON.stringify({
+            ok: true,
+            code: "ok",
+            images: [{ name: "wall.png", path: pickedFile, size: 4 }],
+          }),
+        }
+      },
+    },
+    Toast: { Show: (spec) => toasts.push(spec) },
+    Layout: { OpenSettings: (id) => opened.push(id) },
+  }
+  const ctx = {
+    GetService: (name) => services[name],
+    AddCommand() {},
+    AddSettingsPage: (page) => pages.push(page),
+    AddSlot() {},
+    Disposing: { Connect(fn) { dispose = fn } },
+    CreateSignal() {
+      let version = 0
+      return { Fire() { version += 1 }, Version: () => version }
+    },
+    CreateEditor(text) {
+      let value = text
+      return { Text: () => value, SetText: (next) => { value = next }, Version: () => 0 }
+    },
+  }
+  const load = Module._load
+  const oldTask = global.task
+  Module._load = function (request, parent, isMain) {
+    if (request === "@opencode/plugin") return { defineWindow: (setup) => setup }
+    if (request === "@opencode/ui") return {}
+    return load.call(this, request, parent, isMain)
+  }
+  global.task = {
+    delay() { return { cancel() {} } },
+    cancel() {},
+  }
+  try {
+    const actions = require("../init")(ctx)
+    actions.update({ background: "custom" })
+    await Promise.resolve()
+    assert.equal(stored.background, "neon-rain", "custom background is not selected before a base directory is set")
+    assert.equal(toasts.length, 1)
+    assert.match(`${toasts[0].title} ${toasts[0].description}`, /基地址/)
+    assert.deepEqual(opened, ["anime-ui"])
+    assert.match(actions.backgroundDirectory().message, /必须填写/)
+    assert.equal(processCalls.length, 0, "no picker opens before a base directory is set")
+
+    await actions.applyBackgroundDir(pickedDir)
+    assert.equal(stored.backgroundDir, pickedDir)
+    assert.deepEqual(actions.backgroundDirectory().images.map((item) => item.name), ["wall.png"])
+
+    const chosen = await actions.chooseBackgroundDir()
+    assert.equal(chosen.backgroundDir, pickedDir)
+    assert.equal(processCalls.length, 2, "apply and choose both verify the chosen folder")
+
+    const picked = await actions.pickImage()
+    assert.equal(picked.ok, true)
+    assert.equal(stored.background, "custom")
+    assert.equal(actions.customHandle(), 101)
+    assert.ok(dataFiles.get("custom-background.bin") && dataFiles.get("custom-background.bin").length === 4)
+    const pickerCall = processCalls.find((spec) => decoded(spec).includes("OpenFileDialog"))
+    assert.ok(pickerCall, "clicking custom image opens a picker")
+    assert.equal(pickerCall.env.ANIME_UI_DIR, pickedDir, "the picker starts in the configured base directory")
+    assert.ok(actions.backgroundDirectory().message.includes(pickedDir))
+  } finally {
+    if (dispose) dispose()
+    Module._load = load
+    global.task = oldTask
+  }
+})
 
 test("window wiring updates GPU and saved settings through real registered handlers", async () => {
   const pages = []

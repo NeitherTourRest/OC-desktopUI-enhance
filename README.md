@@ -4,16 +4,20 @@ An OpenCode Desktop 2.6 GUI plugin for custom window backgrounds, filters and pa
 
 ## Features
 
-- **Background**: show/hide, built-in images, custom image import, drag-and-drop, clipboard image, fill modes, zoom and pan alignment. Adjust values with sliders or `−` / `+` buttons. Axes without cropping room are disabled until zoomed.
+- **Background**: show/hide, built-in images, a required absolute base directory for custom images, native image picker that opens in that directory, drag-and-drop, clipboard image, fill modes, zoom and pan alignment. Adjust values with sliders or `−` / `+` buttons. Axes without cropping room are disabled until zoomed.
 - **Filters**: dim, brightness, blur, glow, one-click presets, and optional analysis of a file-imported background. Changing the background never changes filters.
 - **Animation**: particle kind, density, speed and an independent light streak overlay. Hiding animation keeps your settings; particles and background stay independent.
 - **Mascot**: the bottom-left `oioi` cat-girl card can be shown or hidden in settings; click it to cycle moods. It is independent of background visibility.
 
 Open `/anime-settings` in OpenCode Desktop to configure the plugin. The plugin keeps the `anime-ui` store ID and is compatible with settings saved by earlier versions.
 
-## Background image directory
+## Background base directory
 
-In **Background**, the `背景图目录` field sets a directory relative to the project currently open in OpenCode Desktop — not the plugin's install folder (default `backgrounds`). Put image files (PNG/JPG/JPEG/WebP/GIF) in that folder, click **刷新图片**, then click a filename to use it as your custom background. The chosen image is copied into plugin storage, so it stays after restart. Directories outside the active workspace are rejected by the host; use **从文件导入** or **粘贴临时图片** for those.
+In **Background**, fill `背景图基地址（必填）` with an absolute directory path from your machine (for example the full folder path copied from your file manager), or click **选择文件夹…**. The path is stored globally — it does not depend on which project is open in OpenCode Desktop, and there is no default value. After saving, the plugin checks that the directory exists and lists up to 200 image files (PNG/JPG/JPEG/WebP/GIF); click a filename to apply it, or click **检查目录** to re-check.
+
+Once the base directory is valid, clicking **自定义图片** (when no custom background is loaded yet) or **选择自定义图片…** opens the native file picker directly in that directory to choose a custom background. If no base directory is set, or it is not an existing folder, every attempt to set a custom image — picking, dropping, or pasting — shows a prompt asking you to fill in a valid base directory first.
+
+Because the base directory can be anywhere on disk, this feature uses the host `process` capability to run small helper commands (PowerShell on Windows; shell/osascript on macOS and Linux, best effort). The helper only validates/lists the configured folder and copies the chosen image into the plugin's temporary directory; the image is then decoded and saved to plugin storage like any imported background. Only image files up to 12 MiB are accepted.
 
 ## Install
 
@@ -24,7 +28,7 @@ New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.config\opencode\plu
 New-Item -ItemType Junction -Path "$env:USERPROFILE\.config\opencode\plugins\anime-ui" -Target "<path-to-this-folder>"
 ```
 
-Restart OpenCode Desktop and confirm the plugin once in the **Enable plugin "Anime UI"?** prompt. Changes to plugin files require a one-time confirmation again. The plugin requests the `shaders` and `clipboard-read` capabilities.
+Restart OpenCode Desktop and confirm the plugin once in the **Enable plugin "Anime UI"?** prompt. Changes to plugin files require a one-time confirmation again. The plugin requests the `shaders`, `clipboard-read`, and `process` capabilities.
 
 ## Behavior
 
@@ -32,8 +36,8 @@ Restart OpenCode Desktop and confirm the plugin once in the **Enable plugin "Ani
 |---|---|
 | Show background | Toggles background visibility only. Other sections remain configurable while hidden. |
 | Image selection | Switches the image only and preserves framing and filters. Custom image appears only when an image is available. |
-| Import file / drop | Applies and saves the image. Cancelled or failed loads keep the current state. |
-| Paste temporary image | Applies a clipboard image for the current run only; does not analyze filters. |
+| Import file / drop | Requires a valid base directory. The picker opens in the base directory; applies and saves the image. Cancelled or failed loads keep the current state. |
+| Paste temporary image | Requires a valid base directory. Applies a clipboard image for the current run only; does not analyze filters. |
 | Fill mode / zoom | Controls how the image fits the window and the crop area. |
 | Pan controls | Move only in directions with available room. Center moves both axes; reset restores cover, 1.00× and center. |
 | Filter sliders and presets | Change only filter values. Analyze current file image is enabled only for a file-imported background. |
@@ -41,7 +45,7 @@ Restart OpenCode Desktop and confirm the plugin once in the **Enable plugin "Ani
 | Particle kind / density / speed | Control shape, visible count and motion independently. Zero density hides particles; zero speed freezes them. |
 | Show mascot | Shows or hides the bottom-left `oioi` card. Clicking it switches mood and emits a particle burst. |
 
-Custom files are limited to 12 MiB. Automatic pixel analysis supports JPG/PNG files up to 3 MiB and 2 megapixels; other files can be displayed and filtered manually. Clipboard images are kept for the current session only.
+Custom files are limited to 12 MiB. Automatic pixel analysis supports JPG/PNG files up to 3 MiB and 2 megapixels; other files can be displayed and filtered manually. Clipboard images are kept for the current session only. The background base directory has no default and is required before setting a custom image.
 
 ## Development
 

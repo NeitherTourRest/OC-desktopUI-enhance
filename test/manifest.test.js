@@ -12,6 +12,7 @@ test("manifest declares anime-ui and an existing entry", () => {
   assert.match(toml, /id\s*=\s*"anime-ui"/)
   assert.match(toml, /contract\s*=\s*"1\.22"/)
   assert.match(toml, /entry\s*=\s*"init\.js"/)
+  assert.match(toml, /capabilities\s*=\s*\[[^\]]*"process"/, "base directory access declares the process capability")
   assert.ok(fs.existsSync(path.join(root, pkg.main)))
   assert.ok(pkg.version.length > 0)
 })
