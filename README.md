@@ -1,75 +1,202 @@
 # Anime UI
 
-An OpenCode Desktop 2.6 GUI plugin for custom window backgrounds, filters and particle animation. It targets plugin contract `1.22`.
+Anime UI 是一个用于 **OpenCode Desktop**（Rune 界面，2.6.x）的界面增强插件：为窗口提供自定义背景、滤镜、粒子动画，以及一个可深度定制的左下角吉祥物。
 
-## Features
+- 插件 ID：`anime-ui`
+- 当前版本：`0.4.0`
+- 插件契约：`1.22`（需要支持该契约的 OpenCode Desktop）
+- 平台：桌面端（Windows 完整支持；macOS / Linux 基础功能可用，详见“平台说明”）
 
-- **Background**: show/hide, built-in images, a required absolute base directory for custom images, native image picker that opens in that directory, drag-and-drop, clipboard image, fill modes, zoom and pan alignment. Adjust values with sliders or `−` / `+` buttons. Axes without cropping room are disabled until zoomed.
-- **Filters**: dim, brightness, blur, glow, one-click presets, and optional analysis of a file-imported background. Changing the background never changes filters.
-- **Animation**: particle kind, density, speed and an independent light streak overlay. Hiding animation keeps your settings; particles and background stay independent.
-- **Mascot**: the bottom-left cat-girl card can be shown or hidden; customize its name (defaults to the current OpenCode default main agent name) and add, edit, remove or reset moods with their own texts. Click it to cycle states. It is independent of background visibility.
+## 功能特性
 
-Open `/anime-settings` in OpenCode Desktop to configure the plugin. The plugin keeps the `anime-ui` store ID and is compatible with settings saved by earlier versions.
+- **背景**：显示 / 隐藏背景；三张内置图片（月下樱花、霓虹雨夜、极光梦境）；自定义图片；拖拽或剪贴板导入；等比铺满 / 等比适应 / 拉伸铺满；取景缩放与左右、上下位置调整。
+- **自定义图片基地址**：必填的本机绝对目录路径（全局设置、无默认值）。设置有效后，点击“自定义图片”或“选择自定义图片…”会直接在原生文件选择框中打开该目录，也可以列出目录内的图片一键应用。
+- **滤镜**：背景暗度、背景亮度、柔焦模糊、发光氛围四个滑块；一键预设；针对文件导入背景的自动分析滤镜。切换背景不会改动滤镜。
+- **动画**：粒子样式（樱花瓣、雨丝、极光星尘）、粒子量与速度、独立的流光叠层。隐藏动画会保留设置，背景与动画互不影响。
+- **吉祥物**：左下角侧栏卡片，可显示 / 隐藏；名字默认为当前 OpenCode 默认主智能体名；状态列表（如“得意”“想吃鱼”）及对应文字可新增、修改、删除或恢复默认；点击按顺序切换状态。
+- 背景、滤镜、动画、吉祥物四个部分彼此独立，控制项不会互相覆盖。
 
-## Background base directory
+## 安装
 
-In **Background**, fill `背景图基地址（必填）` with an absolute directory path from your machine (for example the full folder path copied from your file manager), or click **选择文件夹…**. The path is stored globally — it does not depend on which project is open in OpenCode Desktop, and there is no default value. After saving, the plugin checks that the directory exists and lists up to 200 image files (PNG/JPG/JPEG/WebP/GIF); click a filename to apply it, or click **检查目录** to re-check.
+### 前置条件
 
-Once the base directory is valid, clicking **自定义图片** (when no custom background is loaded yet) or **选择自定义图片…** opens the native file picker directly in that directory to choose a custom background. If no base directory is set, or it is not an existing folder, every attempt to set a custom image — picking, dropping, or pasting — shows a prompt asking you to fill in a valid base directory first.
+- 已安装 **OpenCode Desktop 2.6.x**（需要支持插件契约 `1.22`）。
+- 无需单独安装 Node 依赖，插件运行时不依赖外部 npm 包。
 
-Because the base directory can be anywhere on disk, this feature uses the host `process` capability to run small helper commands (PowerShell on Windows; shell/osascript on macOS and Linux, best effort). The helper only validates/lists the configured folder and copies the chosen image into the plugin's temporary directory; the image is then decoded and saved to plugin storage like any imported background. Only image files up to 12 MiB are accepted.
+### 方式一：克隆仓库到插件目录（推荐）
 
-## Mascot customization
-
-In **Mascot**, the name field starts with the current OpenCode default main agent name (read from the active composer's agent via `Composer.Agent()`, falling back to `oioi`). Edit it and click **保存名字** (or press Enter) to save a custom name; clear the field and save to follow the default agent name again.
-
-Below it, each state row has a state name, its text, **保存** and **删除** buttons. **添加状态** appends a new state and **恢复默认状态** restores the built-in states (犯困, 星星眼, 得意, 想吃鱼 and their quotes). Up to 24 states are kept; at least one state remains. Clicking the mascot cycles through the configured states in order, and all changes are saved in the plugin settings.
-
-## Install
-
-Copy or clone this folder into your OpenCode plugins directory, for example as a directory junction on Windows:
+插件目录位于 `%USERPROFILE%\.config\opencode\plugins`（Linux / macOS 为 `~/.config/opencode/plugins`）。
 
 ```powershell
 New-Item -ItemType Directory -Force -Path "$env:USERPROFILE\.config\opencode\plugins" | Out-Null
-New-Item -ItemType Junction -Path "$env:USERPROFILE\.config\opencode\plugins\anime-ui" -Target "<path-to-this-folder>"
+git clone https://github.com/NeitherTourRest/OC-desktopUI-enhance.git "$env:USERPROFILE\.config\opencode\plugins\anime-ui"
 ```
 
-Restart OpenCode Desktop and confirm the plugin once in the **Enable plugin "Anime UI"?** prompt. Changes to plugin files require a one-time confirmation again. The plugin requests the `shaders`, `clipboard-read`, and `process` capabilities.
+之后在该目录执行 `git pull` 即可更新。如果希望仓库放在其他位置，也可以把仓库克隆到任意文件夹，再用目录链接指向 `plugins\anime-ui`（Windows 示例）：
 
-## Behavior
+```powershell
+New-Item -ItemType Junction -Path "$env:USERPROFILE\.config\opencode\plugins\anime-ui" -Target "<仓库所在文件夹>"
+```
 
-| Control | Effect |
-|---|---|
-| Show background | Toggles background visibility only. Other sections remain configurable while hidden. |
-| Image selection | Switches the image only and preserves framing and filters. Custom image appears only when an image is available. |
-| Import file / drop | Requires a valid base directory. The picker opens in the base directory; applies and saves the image. Cancelled or failed loads keep the current state. |
-| Paste temporary image | Requires a valid base directory. Applies a clipboard image for the current run only; does not analyze filters. |
-| Fill mode / zoom | Controls how the image fits the window and the crop area. |
-| Pan controls | Move only in directions with available room. Center moves both axes; reset restores cover, 1.00× and center. |
-| Filter sliders and presets | Change only filter values. Analyze current file image is enabled only for a file-imported background. |
-| Show animation / light streak | The first hides the whole animation overlay; the second toggles only the light streaks. |
-| Particle kind / density / speed | Control shape, visible count and motion independently. Zero density hides particles; zero speed freezes them. |
-| Show mascot | Shows or hides the bottom-left mascot card. Clicking it switches to the next configured state and emits a particle burst. |
-| Mascot name / states | Name defaults to the current OpenCode default main agent name; states and their texts can be added, edited, removed or reset. |
+### 方式二：直接复制文件夹
 
-Custom files are limited to 12 MiB. Automatic pixel analysis supports JPG/PNG files up to 3 MiB and 2 megapixels; other files can be displayed and filtered manually. Clipboard images are kept for the current session only. The background base directory has no default and is required before setting a custom image.
+将整个仓库文件夹复制或解压为：
 
-## Development
+```text
+%USERPROFILE%\.config\opencode\plugins\anime-ui\
+```
+
+### 启用插件
+
+1. 重启 OpenCode Desktop。
+2. 启动时会弹出 **Enable plugin "Anime UI"?**，点击启用。
+   - 插件请求三个能力：`shaders`（窗口着色器）、`clipboard-read`（读取剪贴板图片）、`process`（访问自定义背景目录与打开原生文件选择框）。
+3. 之后只要插件文件发生变化（例如 `git pull` 或修改 `.js` / 资源文件），OpenCode Desktop 会再次要求确认。
+
+### 平台说明
+
+- **Windows**：完整支持。背景图基地址的目录校验、图片列表、原生文件选择框目录定位与图片读取均通过 PowerShell 辅助脚本完成。
+- **macOS / Linux**：背景展示、滤镜、动画、吉祥物可用；基地址的目录检查、文件选择与图片读取为尽力支持（使用 `osascript` / `zenity` / `sh`），设置页中“目录中的图片”列表在非 Windows 平台可能为空。原生选择框会尽量打开在基地址目录。
+
+## 使用方法
+
+### 打开设置页
+
+任选其一：
+
+- 在输入框输入斜杠命令 `/anime-settings` 并回车。
+- 在命令面板中执行 **Anime UI: 打开设置**。
+
+设置页包含“背景”“滤镜”“动画”“吉祥物”四个分区。开关、按钮和滑块修改会立即保存；吉祥物的名字和状态文字需要按 Enter 或点击对应的保存按钮。所有设置重启后仍然保留。
+
+### 背景
+
+1. **显示背景**：打开或关闭窗口背景。关闭只会隐藏背景，其他设置仍会保留。
+2. **使用图片**：在三张内置图片或“自定义图片”之间切换。只有在当前存在自定义图片时，“自定义图片”才会出现在选项里。
+3. **背景图基地址（必填）**：
+   - 这是**全局设置**，不随当前打开的项目变化，**没有默认值**。
+   - 在输入框中填写本机绝对目录路径（例如 `D:\Pictures\wallpapers`，可在文件资源管理器地址栏复制完整路径），或点击 **选择文件夹…** 选择目录，然后点击 **保存基地址**。
+   - 点击 **检查目录** 可重新校验目录并列出最多前 200 张图片（PNG / JPG / JPEG / WebP / GIF，按文件名排序）。点击图片名称即可直接设为自定义背景。
+   - 基地址未设置、是相对路径、不存在或不是文件夹时，尝试设置自定义图片（点击“自定义图片”、点击“选择自定义图片…”、拖入图片或“粘贴临时图片”）会弹出提示并打开 Anime UI 设置页，不会打开任何文件选择框。
+   - 基地址有效时，点击 **选择自定义图片…**（或在尚无自定义图片时点击“自定义图片”）会打开原生文件选择框，并直接定位到该基地址目录。
+   - **拖入卡片**或 **粘贴临时图片** 也可以设置自定义背景。剪贴板图片仅在本次运行有效。
+   - 通过文件选择的图片会被保存到插件数据（`custom-background.bin`），重启后仍保留；单张图片上限为 **12 MiB**。
+4. **填充方式**：等比铺满、等比适应（1.00× 时显示完整图片）、拉伸铺满。
+5. **取景缩放**（1.00×–3.00×）与 **左右位置 / 上下位置**（0–1）：
+   - 滑块步进 0.05，也可以用 `−` / `+` 按钮微调。
+   - 没有移动余量的方向会变灰，放大后即可调整。
+   - 下方按钮提供靠左、靠右、靠上、靠下、居中和重置取景。
+6. **滤镜**：
+   - 预设：清晰原图、柔和奶油、深邃夜读、重置滤镜。
+   - **分析当前文件图片**：仅对已保存的文件导入自定义背景可用；自动取样分析支持 JPG / PNG 且文件不超过 3 MiB、像素不超过 2 MP。其他情况会回退到柔和预设，仍可手动调整滤镜。
+   - 滑块：背景暗度、背景亮度、柔焦模糊、发光氛围（0–1，步进 0.05）。
+7. **动画**：
+   - **显示动画**：关闭后隐藏全部动画叠层，但保留下方设置。
+   - **流光**：单独控制流光叠层。
+   - **粒子样式**：樱花瓣、雨丝、极光星尘（旧配置里的 `auto` 会按樱花瓣显示）。
+   - **粒子量**（0–1，0 为不显示）与 **粒子速度**（0–2，0 为静止）。
+8. **吉祥物**：
+   - **显示左下角吉祥物**：显示或隐藏侧栏底部的宠物卡片；背景隐藏时仍会显示（只要此开关开启）。
+   - **名字**：默认取当前 OpenCode 默认主智能体名（在窗口创建时通过宿主 `Composer.Agent()` 读取，取不到时回退为 `oioi`）。修改后按 Enter 或点击 **保存名字**；清空输入框并保存会恢复为跟随默认主智能体名。
+   - **状态与文字**：每个状态由“状态名”和“对应文字”组成。
+     - 修改某行的文字后按 Enter，或点击该行的 **保存**。
+     - **删除** 删除该状态（至少保留 1 个状态）。
+     - **添加状态** 追加一个新状态（默认状态名“新状态”）。
+     - **恢复默认状态** 恢复内置的四个状态：犯困、星星眼、得意、想吃鱼。
+     - 最多支持 24 个状态；状态名不超过 24 个字符，对应文字不超过 200 个字符。
+   - 点击左下角小宠物会按配置顺序切换到下一个状态，并触发一次粒子爆散效果。
+
+### 命令与斜杠命令
+
+| 命令 | 斜杠命令 | 说明 |
+|---|---|---|
+| Anime UI: 打开设置 | `/anime-settings` | 打开 Anime UI 设置页 |
+| Anime UI: 下一张背景图 | `/anime-bg-next` | 在内置背景之间轮换 |
+| Anime UI: 选择自定义背景图片 | `/anime-pick` | 在背景图基地址选择图片作为自定义背景（需要有效基地址） |
+| Anime UI: 剪贴板图片设为背景 | `/anime-paste` | 使用剪贴板图片作为本次运行的背景（需要有效基地址） |
+
+## 数据与兼容性
+
+- 设置保存在插件 Store `settings` 中；自定义背景图片字节保存在插件数据目录的 `custom-background.bin`（通过 `App` 数据文件 API 读写，不写入工作区）。
+- 兼容旧版保存的设置与自定义背景：
+  - 旧设置中缺少 `mascotName`、`mascotMoods` 时，会使用当前默认值（`oioi` 及四个内置状态）。
+  - 旧版使用的相对 `backgroundDir` 会被清空并视为无效，不再作为默认值；请重新填写绝对基地址。
+- 修改背景图片、滤镜、动画、吉祥物时互不影响：改背景不会覆盖滤镜；隐藏背景不会重置滤镜、动画或吉祥物；隐藏动画不会改动背景设置。
+
+## 权限与隐私
+
+- 插件声明的能力：`shaders`、`clipboard-read`、`process`。
+- 由于背景图基地址可以是磁盘上任意目录，插件通过宿主 `Process` 服务运行小型本地辅助命令（Windows 使用 PowerShell；macOS / Linux 使用 `sh` / `osascript` / `zenity`）来：
+  - 校验基地址目录并列出其中的图片（最多 200 张）；
+  - 在基地址目录打开原生图片选择框；
+  - 将选中的图片复制到插件临时目录，读入后立即删除临时文件。
+- 辅助脚本只读取你配置的目录和选中的图片，不访问网络、不上传数据、不修改工作区文件，也不会把目录或图片信息发送到外部。
+
+## 开发与测试
+
+运行 Node 测试（无第三方依赖）：
 
 ```powershell
 node --test test/*.test.js
+# 或
+npm test
 ```
 
-Optional Rune headless integration replay (requires OpenCode Desktop and Pillow):
+可选：Rune 无头集成回放（需要已安装 OpenCode Desktop 以及 Python 的 Pillow，`--out` 需为已存在的目录）：
 
 ```powershell
-python test/rune-controls.py --exe <DesktopExecutable> --out <ExistingScratchDirectory>
+python test/rune-controls.py --exe <OpenCode Desktop 可执行文件路径> --out <已存在的临时目录>
 ```
 
-## Uninstall
+测试覆盖设置归一化、背景目录辅助函数、自定义图片与剪贴板流程、吉祥物状态配置、设置页渲染、窗口接线、着色器/无闪烁约束等；Rune 回放会验证滑块拖动、鼠标拖拽、裁剪像素、吉祥物控件与背景目录控件。
 
-Disable or reload Anime UI under **Settings → Extensions → Plugins**. Removing the plugin folder or junction does not affect OpenCode sessions or user data.
+## 常见问题
 
-## License
+**插件没有出现 / 没有生效**
+确认插件位于 `%USERPROFILE%\.config\opencode\plugins\anime-ui`（或 `~/.config/opencode/plugins/anime-ui`），重启 OpenCode Desktop，并在 Enable 弹窗中点击启用。插件文件变动后需要重新确认一次。
 
-MIT. See [LICENSE](LICENSE). The JPEG analyzer is based on `jpeg-js` (BSD-3-Clause); its license is in `lib/vendor/jpeg-js.LICENSE.txt`.
+**点击“自定义图片”提示必须先填写背景图基地址**
+前往 Anime UI 设置页的“背景”分区，在“背景图基地址（必填）”中填写存在的绝对目录路径（或点击“选择文件夹…”），点击“保存基地址”。之后可点击“检查目录”确认目录有效并查看图片列表。
+
+**选择了目录但提示不存在或不是文件夹**
+确认填写的是完整的绝对路径（不是相对路径），并且当前用户可访问该目录；Windows 网络共享路径需使用 `\\服务器\共享名\路径` 形式。
+
+**自定义图片太大或无法分析滤镜**
+自定义图片上限 12 MiB。自动分析滤镜仅支持 JPG / PNG 且不超过 3 MiB、2 MP；超出后可正常显示并手动调整滤镜。
+
+**吉祥物名字不是预期的名字**
+名字默认取当前 OpenCode 默认主智能体名；如果启动时取不到，会回退为 `oioi`。可在“吉祥物”分区手动填写并点击“保存名字”。
+
+**非 Windows 平台目录列表为空**
+背景图基地址的目录列表目前仅在 Windows 完整支持；macOS / Linux 仍可手动填写基地址并通过系统选择框选择图片（尽力支持）。
+
+**卸载**
+在 **Settings → Extensions → Plugins** 中禁用或移除 Anime UI，或删除 `%USERPROFILE%\.config\opencode\plugins\anime-ui` 链接 / 文件夹。卸载不会影响 OpenCode 的会话和工作区数据。
+
+## 目录结构
+
+```text
+plugin.toml              插件清单（id、版本、契约、能力、Store 声明）
+init.js                  窗口插件入口与各功能接线
+lib/
+  settings.js            设置默认值与归一化
+  settings-page.js       设置页渲染
+  background.js          窗口着色器与背景显示
+  background-directory.js 基地址校验、目录列表、原生选择框与图片读取
+  custom-image.js        自定义图片加载、保存、剪贴板与自动滤镜
+  filters.js             滤镜预设
+  auto-filter.js         图片取样分析与自动滤镜
+  framing.js             取景与位置
+  particles.js / effects.js 粒子与动画效果
+  mascot.js / mascot-config.js 吉祥物渲染、名字与状态配置
+  presets.js / storage.js / controller.js / commands.js 预设、存储、状态控制器与命令
+  vendor/                内嵌 JPEG 解码器及其许可证
+shaders/background.wgsl  背景着色器
+assets/                  内置背景图与吉祥物图片
+icons/                   插件图标
+test/                    Node 测试与 Rune 无头回放脚本
+```
+
+## 许可证
+
+MIT，详见 [LICENSE](LICENSE)。自动滤镜中的 JPEG 分析基于 `jpeg-js`（BSD-3-Clause），许可证全文见 `lib/vendor/jpeg-js.LICENSE.txt`。
