@@ -1,0 +1,26 @@
+{
+  "name": "opencode-anime-ui",
+  "version": "0.2.0",
+  "private": false,
+  "description": "Custom backgrounds, filters and particles for OpenCode Desktop",
+  "main": "init.js",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/NeitherTourRest/OC-desktopUI-enhance.git"
+  },
+  "homepage": "https://github.com/NeitherTourRest/OC-desktopUI-enhance#readme",
+  "bugs": {
+    "url": "https://github.com/NeitherTourRest/OC-desktopUI-enhance/issues"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-desktop",
+    "plugin",
+    "background",
+    "anime"
+  ],
+  "license": "MIT"
+}
