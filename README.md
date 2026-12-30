@@ -13,7 +13,7 @@ Open `/anime-settings` in OpenCode Desktop to configure the plugin. The plugin k
 
 ## Background image directory
 
-In **Background**, the `背景图目录` field sets a directory relative to the active project (default `backgrounds`). Put image files (PNG/JPG/JPEG/WebP/GIF) in that folder, click **刷新图片**, then click a filename to use it as your custom background. The chosen image is copied into plugin storage, so it stays after restart. Directories outside the active workspace are rejected by the host; use **从文件导入** or **粘贴临时图片** for those.
+In **Background**, the `背景图目录` field sets a directory relative to the project currently open in OpenCode Desktop — not the plugin's install folder (default `backgrounds`). Put image files (PNG/JPG/JPEG/WebP/GIF) in that folder, click **刷新图片**, then click a filename to use it as your custom background. The chosen image is copied into plugin storage, so it stays after restart. Directories outside the active workspace are rejected by the host; use **从文件导入** or **粘贴临时图片** for those.
 
 ## Install
 

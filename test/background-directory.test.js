@@ -1,5 +1,6 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
+const path = require("node:path")
 const directory = require("../lib/background-directory")
 
 test("normalizes a relative directory and rejects paths outside the workspace", () => {
@@ -8,7 +9,7 @@ test("normalizes a relative directory and rejects paths outside the workspace", 
   assert.equal(directory.normalizeDirectory("."), "")
   assert.equal(directory.normalizeDirectory(""), "")
   assert.equal(directory.isValidDirectory("../pictures"), false)
-  assert.equal(directory.isValidDirectory("C:/pictures"), false)
+  assert.equal(directory.isValidDirectory(path.resolve("pictures")), false)
   assert.equal(directory.isValidDirectory("/pictures"), false)
   assert.equal(directory.isValidDirectory("backgrounds/walls"), true)
 })

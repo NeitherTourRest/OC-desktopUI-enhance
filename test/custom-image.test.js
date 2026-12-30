@@ -114,7 +114,7 @@ function makeEnv(overrides = {}) {
   }
 
   const Workspace = overrides.Workspace || {
-    ReadBytesAsync: async (p) => (p === "D:/work/bg.png" ? new Uint8Array([137, 80, 78, 71]) : null),
+    ReadBytesAsync: async (p) => (p === "fixtures/bg.png" ? new Uint8Array([137, 80, 78, 71]) : null),
   }
   const System = overrides.System || {
     ClipboardImageAsync: async () => null,
@@ -215,7 +215,7 @@ test("dropImage attaches custom texture only AFTER image decoding reaches loaded
     },
   })
 
-  const done = env.controller.dropImage({ paths: ["D:/work/bg.png"], x: 10, y: 20 })
+  const done = env.controller.dropImage({ paths: ["fixtures/bg.png"], x: 10, y: 20 })
   await Promise.resolve()
   assert.equal(env.settings().background, "sakura-night", "must keep preset while custom image is still loading")
 
@@ -232,7 +232,7 @@ test("dropImage attaches custom texture only AFTER image decoding reaches loaded
 test("dropImage outside workspace keeps preset background and suggests clipboard", async () => {
   const env = makeEnv()
   const beforeContrib = env.host.getContribution()
-  const result = await env.controller.dropImage({ paths: ["D:/Users/example/Pictures/photo.png"] })
+  const result = await env.controller.dropImage({ paths: ["pictures/photo.png"] })
   assert.equal(result.ok, false)
   assert.equal(env.settings().background, "sakura-night")
   assert.equal(env.host.getContribution(), beforeContrib)
@@ -243,7 +243,7 @@ test("dropImage outside workspace keeps preset background and suggests clipboard
 
 test("dropImage rejects non-image extensions and empty events without changing background", async () => {
   const env = makeEnv()
-  assert.equal((await env.controller.dropImage({ paths: ["D:/work/readme.txt"] })).ok, false)
+  assert.equal((await env.controller.dropImage({ paths: ["fixtures/readme.txt"] })).ok, false)
   assert.equal((await env.controller.dropImage({})).ok, false)
   assert.equal((await env.controller.dropImage(null)).ok, false)
   assert.equal(env.settings().background, "sakura-night")
@@ -262,11 +262,11 @@ test("dropImage on corrupt file keeps existing custom image and releases failed 
     host,
     Workspace: { ReadBytesAsync: async () => new Uint8Array([1, 2, 3]) },
   })
-  const first = await env.controller.loadPath("D:/work/first.png")
+  const first = await env.controller.loadPath("fixtures/first.png")
   assert.equal(first.ok, true)
   assert.equal(env.host.getContribution().textures[0].image, 101)
 
-  const second = await env.controller.loadPath("D:/work/broken.png")
+  const second = await env.controller.loadPath("fixtures/broken.png")
   assert.equal(second.ok, false)
   assert.equal(env.host.getContribution().textures[0].image, 101, "broken second image must not replace working background")
   assert.ok(host.released.includes(102), "failed handle must be released")
@@ -297,11 +297,11 @@ test("overlapping custom requests resolve last-request-wins when first finishes 
     Workspace: { ReadBytesAsync: async () => new Uint8Array([1, 2, 3]) },
   })
 
-  const firstPromise = env.controller.loadPath("D:/work/slow-a.png")
+  const firstPromise = env.controller.loadPath("fixtures/slow-a.png")
   for (let i = 0; i < 50 && created.length < 1; i += 1) await Promise.resolve()
   assert.deepEqual(created, [101], "first request is already decoding handle 101")
 
-  const secondPromise = env.controller.loadPath("D:/work/fast-b.png")
+  const secondPromise = env.controller.loadPath("fixtures/fast-b.png")
   const second = await secondPromise
   assert.equal(second.ok, true)
   assert.deepEqual(created, [101, 102])
@@ -386,7 +386,7 @@ test("an analysis finishing after a manual edit does not overwrite the edit", as
     onPoll: (host) => host.markLoaded(101),
     settings: { autoFilter: false },
   })
-  await env.controller.loadPath("D:/work/bg.png")
+  await env.controller.loadPath("fixtures/bg.png")
   const pending = env.controller.recomputeAutoFilter()
   env.edit({ dim: 0.77 })
   returnSaved(new Uint8Array([137, 80, 78, 71]))
@@ -500,7 +500,7 @@ test("restoreSaved reloads persisted custom bytes on a fresh controller and appl
       host.markLoaded(101)
     },
   })
-  const r1 = await env1.controller.loadPath("D:/work/bg.png")
+  const r1 = await env1.controller.loadPath("fixtures/bg.png")
   assert.equal(r1.ok, true)
   assert.equal(env1.dataFiles.get("custom-background.bin").length, 4)
 
@@ -571,7 +571,7 @@ test("dropImage does not hang or leave background broken when ReadBytesAsync nev
     clearTimer: () => {},
     waitSeconds: async () => {},
   })
-  const p = ctrl.dropImage({ paths: ["D:/work/hanging.png"] })
+  const p = ctrl.dropImage({ paths: ["fixtures/hanging.png"] })
   await Promise.resolve()
   await Promise.resolve()
   assert.equal(typeof timeoutResolve, "function", "loadPath scheduled a timeout guard for ReadBytesAsync")
@@ -587,7 +587,7 @@ test("pickImage uses native picker with image extensions and loads chosen file",
   const Workspace = {
     PickFileAsync: async (opts) => {
       receivedOpts = opts
-      return ["D:/work/bg.png"]
+      return ["fixtures/bg.png"]
     },
     ReadBytesAsync: async () => new Uint8Array([1, 2, 3]),
   }

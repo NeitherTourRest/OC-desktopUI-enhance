@@ -126,8 +126,8 @@ function makeControllerEnv(initialSettings) {
   let current = settings.normalize(initialSettings)
   let savedBytes = null
   const files = {
-    "D:/work/dark.png": buildTestPng(32, 32, makeSolidRgba(32, 32, 28, 24, 40)),
-    "D:/work/bright.png": buildTestPng(32, 32, makeSolidRgba(32, 32, 238, 236, 240)),
+    "fixtures/dark.png": buildTestPng(32, 32, makeSolidRgba(32, 32, 28, 24, 40)),
+    "fixtures/bright.png": buildTestPng(32, 32, makeSolidRgba(32, 32, 238, 236, 240)),
   }
   const hostStates = new Map()
   const pixelsReady = new Set(["builtin"])
@@ -179,23 +179,23 @@ test("loading and replacing file backgrounds preserves filter and animation sett
   })
   const expected = { ...env.settings(), background: "custom" }
 
-  assert.equal((await env.ctrl.loadPath("D:/work/dark.png")).ok, true)
+  assert.equal((await env.ctrl.loadPath("fixtures/dark.png")).ok, true)
   assert.deepEqual(env.settings(), expected)
   const darkHandle = env.ctrl.currentImage()
-  assert.equal((await env.ctrl.loadPath("D:/work/bright.png")).ok, true)
+  assert.equal((await env.ctrl.loadPath("fixtures/bright.png")).ok, true)
   assert.notEqual(env.ctrl.currentImage(), darkHandle)
   assert.deepEqual(env.settings(), expected)
 })
 
 test("explicit recompute analyzes the active file with legacy autoFilter disabled", async () => {
   const env = makeControllerEnv({ autoFilter: false })
-  assert.equal((await env.ctrl.loadPath("D:/work/dark.png")).ok, true)
+  assert.equal((await env.ctrl.loadPath("fixtures/dark.png")).ok, true)
   const dark = await env.ctrl.recomputeAutoFilter()
   assert.equal(dark.ok, true)
   assert.equal(dark.fallback, false)
   assert.ok(env.settings().dim < 0.2)
 
-  assert.equal((await env.ctrl.loadPath("D:/work/bright.png")).ok, true)
+  assert.equal((await env.ctrl.loadPath("fixtures/bright.png")).ok, true)
   const bright = await env.ctrl.recomputeAutoFilter()
   assert.equal(bright.ok, true)
   assert.equal(bright.fallback, false)
@@ -257,7 +257,7 @@ test("large custom image preserves filters until explicit recompute applies the 
     waitSeconds: async () => {},
   })
 
-  const res = await ctrl.loadPath("D:/work/huge-photo.png")
+  const res = await ctrl.loadPath("fixtures/huge-photo.png")
   assert.equal(res.ok, true)
   assert.equal(current.background, "custom")
   assert.equal(current.dim, 0.25)
